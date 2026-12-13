@@ -121,6 +121,7 @@ fun DashboardScreen(
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
     onSilenceAlarm: () -> Unit,
+    onSilenceBluetoothOffAlert: () -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -162,7 +163,8 @@ fun DashboardScreen(
                 environmentStatus = environmentStatus,
                 monitoringState = monitoringState,
                 onRequestPermissions = onRequestPermissions,
-                onOpenBluetoothSettings = onOpenBluetoothSettings
+                onOpenBluetoothSettings = onOpenBluetoothSettings,
+                onSilenceBluetoothOffAlert = onSilenceBluetoothOffAlert
             )
 
             if (targetDevice == null) {
@@ -227,7 +229,8 @@ private fun EnvironmentReadinessBanner(
     environmentStatus: EnvironmentStatus,
     monitoringState: MonitoringState,
     onRequestPermissions: () -> Unit,
-    onOpenBluetoothSettings: () -> Unit
+    onOpenBluetoothSettings: () -> Unit,
+    onSilenceBluetoothOffAlert: () -> Unit
 ) {
     when {
         !environmentStatus.isBleSupported -> {
@@ -254,11 +257,13 @@ private fun EnvironmentReadinessBanner(
             monitoringState.status == MonitoringStatus.ERROR_BLUETOOTH_DISABLED -> {
             AlertInfoBanner(
                 title = "Bluetooth Disabled — Monitoring Paused",
-                message = "Bluetooth is off. BlueApp distinguishes disabled Bluetooth from a missing motorbike to avoid false theft alarms.",
+                message = "Phone Bluetooth is off. Android prevents apps from locking Bluetooth on, so BlueApp pauses theft alarms and triggers a warning alert until you re-enable Bluetooth.",
                 color = WarningAmber,
                 containerColor = WarningAmberContainer,
                 actionLabel = "Enable Bluetooth",
-                onAction = onOpenBluetoothSettings
+                onAction = onOpenBluetoothSettings,
+                secondaryActionLabel = if (monitoringState.isBluetoothOffAlertSounding) "Silence Alert" else null,
+                onSecondaryAction = onSilenceBluetoothOffAlert
             )
         }
         monitoringState.status == MonitoringStatus.ERROR_SCAN_FAILED ||
@@ -292,7 +297,9 @@ private fun AlertInfoBanner(
     color: Color,
     containerColor: Color,
     actionLabel: String?,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: () -> Unit = {}
 ) {
     SectionCard(borderColor = color.copy(alpha = 0.65f), containerColor = containerColor) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -316,16 +323,31 @@ private fun AlertInfoBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = TextPrimary.copy(alpha = 0.9f)
             )
-            if (actionLabel != null) {
+            if (actionLabel != null || secondaryActionLabel != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onAction,
-                    border = BorderStroke(1.dp, color),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("banner_action_button")
-                ) {
-                    Text(text = actionLabel, style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (actionLabel != null) {
+                        OutlinedButton(
+                            onClick = onAction,
+                            border = BorderStroke(1.dp, color),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("banner_action_button")
+                        ) {
+                            Text(text = actionLabel, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (secondaryActionLabel != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryAction,
+                            border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.8f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRedBright),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("banner_secondary_action_button")
+                        ) {
+                            Text(text = secondaryActionLabel, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
         }

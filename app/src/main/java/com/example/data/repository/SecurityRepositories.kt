@@ -38,6 +38,7 @@ class SecurityPreferencesRepository(private val context: Context) {
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val SCREEN_OFF_WAKE_GUARD = booleanPreferencesKey("screen_off_wake_guard")
         val AUTO_ARM_IN_BACKGROUND = booleanPreferencesKey("auto_arm_in_background")
+        val BLUETOOTH_OFF_ALERT_ENABLED = booleanPreferencesKey("bluetooth_off_alert_enabled")
     }
 
     val targetDeviceFlow: Flow<TargetDevice?> = context.blueAppDataStore.data.map { prefs ->
@@ -63,7 +64,8 @@ class SecurityPreferencesRepository(private val context: Context) {
             autoStopAlarmOnReconnect = prefs[Keys.AUTO_STOP_ALARM] ?: true,
             autoStartMonitoringOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
             screenOffWakeGuard = prefs[Keys.SCREEN_OFF_WAKE_GUARD] ?: true,
-            autoArmInBackground = prefs[Keys.AUTO_ARM_IN_BACKGROUND] ?: false
+            autoArmInBackground = prefs[Keys.AUTO_ARM_IN_BACKGROUND] ?: false,
+            bluetoothOffAlertEnabled = prefs[Keys.BLUETOOTH_OFF_ALERT_ENABLED] ?: true
         )
     }
 
@@ -143,6 +145,12 @@ class SecurityPreferencesRepository(private val context: Context) {
     suspend fun updateAutoArmInBackground(enabled: Boolean) {
         context.blueAppDataStore.edit { prefs ->
             prefs[Keys.AUTO_ARM_IN_BACKGROUND] = enabled
+        }
+    }
+
+    suspend fun updateBluetoothOffAlertEnabled(enabled: Boolean) {
+        context.blueAppDataStore.edit { prefs ->
+            prefs[Keys.BLUETOOTH_OFF_ALERT_ENABLED] = enabled
         }
     }
 }

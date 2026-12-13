@@ -55,6 +55,22 @@ class AlarmAudioController(private val context: Context) {
         }
     }
 
+    fun startBluetoothOffAlert(volumePercent: Int, vibrationEnabled: Boolean) {
+        stopAlarm()
+        isPlaying = true
+        val gain = (volumePercent.coerceIn(10, 100) / 100f)
+        if (vibrationEnabled) {
+            startBluetoothOffVibration()
+        }
+        audioJob = scope.launch {
+            runSynthesizedSamplesLoop(
+                bufferSamples = generateBluetoothOffSamples(sampleRate = 22050),
+                gain = gain,
+                loopForever = true
+            )
+        }
+    }
+
     fun playPreview(soundType: AlarmSoundType, volumePercent: Int, vibrationEnabled: Boolean) {
         stopAlarm()
         val gain = (volumePercent.coerceIn(10, 100) / 100f)
@@ -130,6 +146,15 @@ class AlarmAudioController(private val context: Context) {
     ) {
         val sampleRate = 22050
         val bufferSamples = generatePatternSamples(soundType, sampleRate)
+        runSynthesizedSamplesLoop(bufferSamples, gain, loopForever, sampleRate)
+    }
+
+    private fun CoroutineScope.runSynthesizedSamplesLoop(
+        bufferSamples: ShortArray,
+        gain: Float,
+        loopForever: Boolean,
+        sampleRate: Int = 22050
+    ) {
         val minBufBytes = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
@@ -221,6 +246,26 @@ class AlarmAudioController(private val context: Context) {
         return samples
     }
 
+    private fun generateBluetoothOffSamples(sampleRate: Int): ShortArray {
+        val durationSeconds = 1.8
+        val totalSamples = (sampleRate * durationSeconds).toInt()
+        val samples = ShortArray(totalSamples)
+        // Distinct descending double-tone warning chime ("BT OFF")
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / sampleRate
+            val freq = when {
+                t < 0.18 -> 1650.0
+                t in 0.24..0.44 -> 980.0
+                t in 0.62..0.80 -> 1650.0
+                t in 0.86..1.08 -> 980.0
+                else -> 0.0
+            }
+            val wave = if (freq > 0.0) sin(2.0 * PI * freq * t) else 0.0
+            samples[i] = (wave * Short.MAX_VALUE * 0.90).toInt().toShort()
+        }
+        return samples
+    }
+
     private fun getVibrator(): Vibrator? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
@@ -235,6 +280,23 @@ class AlarmAudioController(private val context: Context) {
         val vibrator = getVibrator() ?: return
         if (!vibrator.hasVibrator()) return
         val pattern = longArrayOf(0, 450, 180, 450, 180, 700, 350)
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val effect = VibrationEffect.createWaveform(pattern, 0)
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(effect, attrs)
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(pattern, 0, attrs)
+        }
+    }
+
+    private fun startBluetoothOffVibration() {
+        val vibrator = getVibrator() ?: return
+        if (!vibrator.hasVibrator()) return
+        val pattern = longArrayOf(0, 220, 140, 380, 900)
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .build()

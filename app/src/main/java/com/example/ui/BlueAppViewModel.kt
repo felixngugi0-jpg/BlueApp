@@ -125,6 +125,10 @@ class BlueAppViewModel(application: Application) : AndroidViewModel(application)
         BleMonitorService.silenceAlarm(getApplication())
     }
 
+    fun silenceBluetoothOffAlert() {
+        BleMonitorService.silenceBluetoothOffAlert(getApplication())
+    }
+
     fun updateDetectionTimeout(seconds: Int) {
         viewModelScope.launch { app.preferencesRepository.updateDetectionTimeout(seconds) }
     }
@@ -159,6 +163,10 @@ class BlueAppViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateAutoArmInBackground(enabled: Boolean) {
         viewModelScope.launch { app.preferencesRepository.updateAutoArmInBackground(enabled) }
+    }
+
+    fun updateBluetoothOffAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch { app.preferencesRepository.updateBluetoothOffAlertEnabled(enabled) }
     }
 
     fun previewAlarmSound() {

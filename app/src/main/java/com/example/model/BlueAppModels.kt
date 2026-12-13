@@ -80,7 +80,8 @@ data class AppSettings(
     val autoStopAlarmOnReconnect: Boolean = true,
     val autoStartMonitoringOnBoot: Boolean = false,
     val screenOffWakeGuard: Boolean = true,
-    val autoArmInBackground: Boolean = false
+    val autoArmInBackground: Boolean = false,
+    val bluetoothOffAlertEnabled: Boolean = true
 )
 
 enum class MonitoringStatus {
@@ -108,7 +109,8 @@ data class MonitoringState(
     val monitoringStartedMillis: Long? = null,
     val lastLostMillis: Long? = null,
     val errorDetail: String? = null,
-    val secondsSinceLastSeen: Long? = null
+    val secondsSinceLastSeen: Long? = null,
+    val isBluetoothOffAlertSounding: Boolean = false
 )
 
 enum class SignalStrengthBand(val label: String, val bars: Int) {

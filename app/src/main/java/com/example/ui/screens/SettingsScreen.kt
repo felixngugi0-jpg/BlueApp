@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -77,6 +78,7 @@ fun SettingsScreen(
     onUpdateAutoStartBoot: (Boolean) -> Unit,
     onUpdateScreenOffWakeGuard: (Boolean) -> Unit,
     onUpdateAutoArmInBackground: (Boolean) -> Unit,
+    onUpdateBluetoothOffAlert: (Boolean) -> Unit,
     onPreviewSound: () -> Unit,
     onStopPreview: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -340,6 +342,17 @@ fun SettingsScreen(
                     checked = settings.autoArmInBackground,
                     onCheckedChange = onUpdateAutoArmInBackground,
                     tag = "auto_arm_background_switch"
+                )
+
+                HorizontalDivider(color = NavyOutlineSubtle)
+
+                SettingsSwitchRow(
+                    icon = Icons.Filled.BluetoothDisabled,
+                    title = "Alert & Sound When Bluetooth Goes Off",
+                    subtitle = "Plays an urgent warning chime and notification if Bluetooth is disabled while armed (Android does not permit apps to block turning off Bluetooth)",
+                    checked = settings.bluetoothOffAlertEnabled,
+                    onCheckedChange = onUpdateBluetoothOffAlert,
+                    tag = "bluetooth_off_alert_switch"
                 )
             }
         }

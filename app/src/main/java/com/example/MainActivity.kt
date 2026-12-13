@@ -41,6 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +60,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ble.BleMonitorService
 import com.example.ble.BlePermissionHelper
 import com.example.ble.BootCompletedReceiver
 import com.example.model.AlarmState
@@ -81,6 +84,8 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 
 class MainActivity : ComponentActivity() {
+    private var btEnableRequestCounter by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -88,11 +93,25 @@ class MainActivity : ComponentActivity() {
             BootCompletedReceiver.EXTRA_AUTO_ARM_PROMPT,
             false
         ) == true
+        if (intent?.getBooleanExtra(BleMonitorService.EXTRA_REQUEST_BLUETOOTH_ENABLE, false) == true) {
+            btEnableRequestCounter++
+        }
 
         setContent {
             BlueAppTheme {
-                BlueAppRoot(launchedFromBootPrompt = launchedFromBootPrompt)
+                BlueAppRoot(
+                    launchedFromBootPrompt = launchedFromBootPrompt,
+                    btEnableRequestCounter = btEnableRequestCounter
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(BleMonitorService.EXTRA_REQUEST_BLUETOOTH_ENABLE, false)) {
+            btEnableRequestCounter++
         }
     }
 }
@@ -108,6 +127,7 @@ private data class NavTabItem<T : Any>(
 @Composable
 fun BlueAppRoot(
     launchedFromBootPrompt: Boolean = false,
+    btEnableRequestCounter: Int = 0,
     viewModel: BlueAppViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -164,6 +184,12 @@ fun BlueAppRoot(
             runCatching {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             }
+        }
+    }
+
+    LaunchedEffect(btEnableRequestCounter) {
+        if (btEnableRequestCounter > 0 && !BlePermissionHelper.isBluetoothEnabled(context)) {
+            openBluetoothEnable()
         }
     }
 
@@ -328,6 +354,7 @@ fun BlueAppRoot(
                                 onStartMonitoring = { viewModel.startMonitoring() },
                                 onStopMonitoring = { viewModel.stopMonitoring() },
                                 onSilenceAlarm = { viewModel.silenceAlarm() },
+                                onSilenceBluetoothOffAlert = { viewModel.silenceBluetoothOffAlert() },
                                 onRequestPermissions = requestBlePermissions,
                                 onOpenBluetoothSettings = openBluetoothEnable,
                                 onOpenBatterySettings = openBatterySettings
@@ -369,6 +396,7 @@ fun BlueAppRoot(
                                 onUpdateAutoStartBoot = { viewModel.updateAutoStartOnBoot(it) },
                                 onUpdateScreenOffWakeGuard = { viewModel.updateScreenOffWakeGuard(it) },
                                 onUpdateAutoArmInBackground = { viewModel.updateAutoArmInBackground(it) },
+                                onUpdateBluetoothOffAlert = { viewModel.updateBluetoothOffAlertEnabled(it) },
                                 onPreviewSound = { viewModel.previewAlarmSound() },
                                 onStopPreview = { viewModel.stopSoundPreview() },
                                 onOpenBatterySettings = openBatterySettings

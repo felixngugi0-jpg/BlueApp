@@ -69,14 +69,22 @@ class BleMonitorService : Service() {
             val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
             when (state) {
                 BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
+                    val currentStatus = app.monitoringStateHolder.state.value.status
+                    if (currentStatus == MonitoringStatus.STOPPED ||
+                        currentStatus == MonitoringStatus.ERROR_BLUETOOTH_DISABLED
+                    ) {
+                        return
+                    }
                     handleMonitoringInterrupt(
                         status = MonitoringStatus.ERROR_BLUETOOTH_DISABLED,
-                        detail = "Bluetooth was turned off. Monitoring paused — this is NOT a theft alert."
+                        detail = "Bluetooth was turned off. Monitoring paused — tap Enable Bluetooth immediately."
                     )
                 }
                 BluetoothAdapter.STATE_ON -> {
                     val target = currentTarget
                     if (target != null && app.monitoringStateHolder.state.value.status == MonitoringStatus.ERROR_BLUETOOTH_DISABLED) {
+                        cancelBluetoothOffNotification()
+                        app.alarmAudioController.stopAlarm()
                         resumeMonitoringAfterRecovery(target)
                     }
                 }
@@ -135,6 +143,10 @@ class BleMonitorService : Service() {
             }
             ACTION_SILENCE_ALARM -> {
                 silenceAlarmOnly()
+                return START_STICKY
+            }
+            ACTION_SILENCE_BT_ALERT -> {
+                silenceBluetoothOffAlertOnly()
                 return START_STICKY
             }
             ACTION_START_MONITORING, null -> {
@@ -252,9 +264,11 @@ class BleMonitorService : Service() {
                 status = MonitoringStatus.SCANNING_INITIAL,
                 alarmState = AlarmState.IDLE,
                 errorDetail = null,
-                secondsSinceLastSeen = 0L
+                secondsSinceLastSeen = 0L,
+                isBluetoothOffAlertSounding = false
             )
         }
+        syncWakeLockForSession()
         startBleScan(target, ScanSettings.SCAN_MODE_LOW_LATENCY)
         startWatchdogTicker()
         updateMonitoringNotification("Bluetooth restored — scanning for ${target.displayName}", force = true)
@@ -525,20 +539,41 @@ class BleMonitorService : Service() {
         }
     }
 
+    private fun silenceBluetoothOffAlertOnly() {
+        app.alarmAudioController.stopAlarm()
+        cancelBluetoothOffNotification()
+        app.monitoringStateHolder.update { it.copy(isBluetoothOffAlertSounding = false) }
+    }
+
     private fun handleMonitoringInterrupt(status: MonitoringStatus, detail: String) {
         stopBleScanOnly()
         tickerJob?.cancel()
         // Crucial anti-false-alarm rule: never leave a theft alarm ringing because phone Bluetooth dropped!
         app.alarmAudioController.stopAlarm()
         cancelAlarmNotification()
-        releaseWakeLock()
+        cancelBluetoothOffNotification()
+
+        val shouldSoundBtAlert = status == MonitoringStatus.ERROR_BLUETOOTH_DISABLED &&
+            currentSettings.bluetoothOffAlertEnabled
+
+        if (shouldSoundBtAlert) {
+            acquireWakeLockBrief()
+            app.alarmAudioController.startBluetoothOffAlert(
+                volumePercent = currentSettings.alarmVolumePercent,
+                vibrationEnabled = currentSettings.vibrationEnabled
+            )
+            postBluetoothOffNotification(currentTarget)
+        } else {
+            releaseWakeLock()
+        }
 
         app.monitoringStateHolder.update {
             it.copy(
                 status = status,
                 alarmState = AlarmState.IDLE,
                 currentRssi = null,
-                errorDetail = detail
+                errorDetail = detail,
+                isBluetoothOffAlertSounding = shouldSoundBtAlert
             )
         }
 
@@ -549,7 +584,7 @@ class BleMonitorService : Service() {
                     type = SecurityEventType.MONITORING_ERROR,
                     deviceName = target.displayName,
                     deviceIdentifier = target.address,
-                    details = detail
+                    details = if (shouldSoundBtAlert) "$detail (Audible warning triggered)" else detail
                 )
             }
         }
@@ -562,6 +597,7 @@ class BleMonitorService : Service() {
         settingsJob?.cancel()
         app.alarmAudioController.stopAlarm()
         cancelAlarmNotification()
+        cancelBluetoothOffNotification()
         releaseWakeLock()
 
         val target = currentTarget
@@ -752,12 +788,57 @@ class BleMonitorService : Service() {
         notificationManager.cancel(NOTIF_ID_ALARM)
     }
 
+    private fun postBluetoothOffNotification(target: TargetDevice?) {
+        if (!BlePermissionHelper.hasNotificationPermission(this)) return
+        val enableBtIntent = PendingIntent.getActivity(
+            this,
+            4,
+            Intent(this, MainActivity::class.java).apply {
+                putExtra(EXTRA_REQUEST_BLUETOOTH_ENABLE, true)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val silenceBtIntent = PendingIntent.getService(
+            this,
+            5,
+            Intent(this, BleMonitorService::class.java).apply { action = ACTION_SILENCE_BT_ALERT },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val deviceLabel = target?.displayName ?: "your motorbike"
+        val notif = NotificationCompat.Builder(this, CHANNEL_ALARM)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("BLUETOOTH TURNED OFF — SHIELD PAUSED!")
+            .setContentText("Phone Bluetooth was disabled while monitoring $deviceLabel. Tap to turn Bluetooth back on.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Phone Bluetooth was turned off while protecting $deviceLabel. Android prevents apps from locking Bluetooth—tap Turn On Bluetooth immediately to resume protection."
+                )
+            )
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setContentIntent(enableBtIntent)
+            .addAction(0, "Turn On Bluetooth", enableBtIntent)
+            .addAction(0, "Silence", silenceBtIntent)
+            .build()
+
+        notificationManager.notify(NOTIF_ID_BT_OFF, notif)
+    }
+
+    private fun cancelBluetoothOffNotification() {
+        notificationManager.cancel(NOTIF_ID_BT_OFF)
+    }
+
     override fun onDestroy() {
         stopBleScanOnly()
         tickerJob?.cancel()
         settingsJob?.cancel()
         app.alarmAudioController.stopAlarm()
         cancelAlarmNotification()
+        cancelBluetoothOffNotification()
         releaseWakeLock()
         if (receiverRegistered) {
             runCatching { unregisterReceiver(bluetoothStateReceiver) }
@@ -773,12 +854,15 @@ class BleMonitorService : Service() {
         const val ACTION_START_MONITORING = "com.example.ble.ACTION_START_MONITORING"
         const val ACTION_STOP_MONITORING = "com.example.ble.ACTION_STOP_MONITORING"
         const val ACTION_SILENCE_ALARM = "com.example.ble.ACTION_SILENCE_ALARM"
+        const val ACTION_SILENCE_BT_ALERT = "com.example.ble.ACTION_SILENCE_BT_ALERT"
+        const val EXTRA_REQUEST_BLUETOOTH_ENABLE = "extra_request_bluetooth_enable"
 
         const val CHANNEL_MONITORING = "blueapp_monitoring_channel"
         const val CHANNEL_ALARM = "blueapp_alarm_channel"
 
         const val NOTIF_ID_MONITORING = 4101
         const val NOTIF_ID_ALARM = 4102
+        const val NOTIF_ID_BT_OFF = 4103
 
         fun startMonitoring(context: Context) {
             val intent = Intent(context, BleMonitorService::class.java).apply {
@@ -801,6 +885,13 @@ class BleMonitorService : Service() {
         fun silenceAlarm(context: Context) {
             val intent = Intent(context, BleMonitorService::class.java).apply {
                 action = ACTION_SILENCE_ALARM
+            }
+            context.startService(intent)
+        }
+
+        fun silenceBluetoothOffAlert(context: Context) {
+            val intent = Intent(context, BleMonitorService::class.java).apply {
+                action = ACTION_SILENCE_BT_ALERT
             }
             context.startService(intent)
         }
