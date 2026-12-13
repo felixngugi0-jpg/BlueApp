@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">BlueApp</string>
+    <string name="nav_dashboard">Shield</string>
+    <string name="nav_scan">Devices</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="notification_channel_monitoring_name">Bike Security Monitoring</string>
+    <string name="notification_channel_monitoring_desc">Persistent foreground status while BlueApp monitors your electric motorbike BLE signal.</string>
+    <string name="notification_channel_alarm_name">Anti-Theft Security Alerts</string>
+    <string name="notification_channel_alarm_desc">Urgent alerts when your electric motorbike BLE beacon moves out of range.</string>
+
+    <string name="cd_blueapp_logo">BlueApp security shield logo</string>
+    <string name="cd_security_shield">Security status shield</string>
+    <string name="cd_signal_strength">Bluetooth signal strength</string>
+    <string name="cd_moto_hero">Electric motorbike security protection graphic</string>
+</resources>

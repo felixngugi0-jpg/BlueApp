@@ -1,0 +1,6 @@
+{
+  "name": "BlueApp",
+  "description": "BLE proximity monitoring and anti-theft security alarm system for electric motorbikes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
